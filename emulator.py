@@ -59,7 +59,8 @@ def find_section(inp: int) -> int:
 
 def get_data(section: int, file_lock) -> np.ndarray:
     '''Returns a section of data from one of the data files as an
-    array of 16-bit integers.
+    array of 16-bit integers. Sections 0 - 3 are in Memory, while
+    section 4 is in Disc.
     
     If `section = 0`: return the data in memory from word address 0x0000
     to 0x1FFF (AKA byte `0` to `16383`) inclusive. This is the Program
@@ -275,6 +276,7 @@ def run_interpreter_loop(stop, file_lock):
                         binary(instruction_words[0], length=16)
                         + binary(instruction_words[1], length=16)
                     )
+                    # Grabs the two arguments' bits
                     mem_addr, reg = (
                         int(instruction_str[4:20], 2),
                         int(instruction_str[20:22], 2)
@@ -311,7 +313,6 @@ def run_interpreter_loop(stop, file_lock):
                 case 14: # READIO
                     ...
                 case 15: # EXIT
-                    ...
                     stop.set()
                     break
 
