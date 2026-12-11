@@ -303,7 +303,28 @@ def run_interpreter_loop(stop, file_lock):
                 case 8: # PUSHPOP
                     ...
                 case 9: # SET
-                    ...
+                    word_length_of_instruction = 2
+                    # Fetching the two argument inputs
+                    instruction_words: list[np.uint16] = list(program_data[
+                        program_counter : program_counter + word_length_of_instruction
+                    ])
+                    # Creates a 32-bit string of the entire instruction
+                    instruction_str = ""
+                    for i in range(word_length_of_instruction):
+                        instruction_str += binary(
+                            instruction_words[i],
+                            length=16
+                        )
+                    # Grabs the two arguments' bits
+                    val, reg = (
+                        int(instruction_str[4:20], 2),
+                        int(instruction_str[20:22], 2)
+                    )
+                    # Doing the actual instruction work
+                    registers[reg] = val
+
+                    time.sleep(INSTRUCTION_PERIOD)
+                    program_counter += word_length_of_instruction
                 case 10: # MOVE
                     ...
                 case 11: # JIF
