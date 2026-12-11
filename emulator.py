@@ -253,6 +253,28 @@ def run_interpreter_loop(stop, file_lock):
     program_counter = 0 # The memory is word-addressable
     stack_pointer = 0
 
+    def fetch_arguments(
+            word_instr_len: int,
+            arg_sizes: tuple[int]
+    ) -> tuple:
+        instruction_words: list[np.uint16] = list(program_data[
+            program_counter : program_counter + word_instr_len
+        ])
+        # Creates a bit string of the entire instruction
+        instruction_str = ""
+        for i in range(word_instr_len):
+            instruction_str += binary(
+                instruction_words[i],
+                length=16
+            )
+        # Grabs the arguments' bits
+        res = []
+        pointer = 4 # every instruction starts with a 4-bit opcode
+        for size in arg_sizes:
+            res.append(int(instruction_str[pointer : pointer + size], 2))
+            pointer += size
+        return res
+
     while not stop.is_set():
         now = time.monotonic()
         if now >= next_run:
@@ -269,20 +291,10 @@ def run_interpreter_loop(stop, file_lock):
 
                 case 1: # READ
                     word_length_of_instruction = 2
-                    # Fetching the two argument inputs
-                    instruction_words: list[np.uint16] = list(program_data[
-                        program_counter : program_counter + word_length_of_instruction
-                    ])
-                    # Creates a 32-bit string of the entire instruction
-                    instruction_str = (
-                        binary(instruction_words[0], length=16)
-                        + binary(instruction_words[1], length=16)
-                    )
                     # Grabs the two arguments' bits
-                    mem_addr, reg = (
-                        int(instruction_str[4:20], 2),
-                        int(instruction_str[20:22], 2)
-                    )
+                    mem_addr, reg = fetch_arguments(2, (16, 2))
+
+                    # Doing the actual instruction work
                     registers[reg] = mem[mem_addr]
 
                     time.sleep(INSTRUCTION_PERIOD)
@@ -305,26 +317,17 @@ def run_interpreter_loop(stop, file_lock):
                 case 9: # SET
                     word_length_of_instruction = 2
                     # Fetching the two argument inputs
-                    instruction_words: list[np.uint16] = list(program_data[
-                        program_counter : program_counter + word_length_of_instruction
-                    ])
-                    # Creates a 32-bit string of the entire instruction
-                    instruction_str = ""
-                    for i in range(word_length_of_instruction):
-                        instruction_str += binary(
-                            instruction_words[i],
-                            length=16
-                        )
-                    # Grabs the two arguments' bits
-                    val, reg = (
-                        int(instruction_str[4:20], 2),
-                        int(instruction_str[20:22], 2)
+                    val, reg = fetch_arguments(
+                        word_length_of_instruction,
+                        (16, 2)
                     )
+
                     # Doing the actual instruction work
                     registers[reg] = val
 
                     time.sleep(INSTRUCTION_PERIOD)
                     program_counter += word_length_of_instruction
+                
                 case 10: # MOVE
                     ...
                 case 11: # JIF
