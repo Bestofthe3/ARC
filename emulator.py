@@ -164,6 +164,8 @@ def binary(inp: int, length: int | None = None) -> str:
             return ('0' * (length - len(res))) + res
         elif len(res) > length:
             return res[len(res) - length :]
+        else:
+            return res
     else:
         return bin(inp)[2:]
 
