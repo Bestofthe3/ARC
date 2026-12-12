@@ -125,7 +125,7 @@ def write_data(section: int, data: np.ndarray, file_lock) -> None:
     if data.size != SECTION_SIZES[section]:
         if section != 4:
             raise ValueError((
-                f"memory section {section} must contain "
+                f"memory section {section} (memory) must contain "
                 f"{SECTION_SIZES[section]} words, got {data.size}"
             ))
         else:
@@ -228,17 +228,19 @@ def run_interpreter_loop(stop, file_lock):
     '''A function that runs once per process, but has a loop inside
     that runs once every interval of length `period`.'''
     next_run = time.monotonic()
-    program_data = get_data(0, file_lock)
-    free_mem = get_data(1, file_lock)
-    video_mem = get_data(2, file_lock)
-    stack_mem = get_data(3, file_lock)
+
+    # A list of the data from each of the sections
+    sections = [
+        program_data := get_data(0, file_lock),
+        free_mem := get_data(1, file_lock),
+        video_mem := get_data(2, file_lock),
+        stack_mem := get_data(3, file_lock),
+        disc := get_data(4, file_lock)
+    ]
 
     # All of the disc and memory files
     disc = get_data(4, file_lock)
     mem = np.concatenate((program_data, free_mem, video_mem, stack_mem))
-
-    # A list of the data from each of the sections
-    sections = [program_data, free_mem, video_mem, stack_mem, disc]
 
     frame_period = 1 / DRAW_FREQUENCY
     next_vram_write = next_run + frame_period
@@ -275,6 +277,16 @@ def run_interpreter_loop(stop, file_lock):
             pointer += size
         return res
 
+    def update_mem_sections(address, value):
+        if address < MEM_SECTION_STARTS[1]:
+            sections[0][address - MEM_SECTION_STARTS[0]] = value
+        elif address < MEM_SECTION_STARTS[2]:
+            sections[1][address - MEM_SECTION_STARTS[1]] = value
+        elif address < MEM_SECTION_STARTS[3]:
+            sections[2][address - MEM_SECTION_STARTS[2]] = value
+        else:
+            sections[3][address - MEM_SECTION_STARTS[3]] = value
+
     while not stop.is_set():
         now = time.monotonic()
         if now >= next_run:
@@ -301,7 +313,22 @@ def run_interpreter_loop(stop, file_lock):
                     program_counter += word_length_of_instruction
 
                 case 2: # WRITE
-                    ...
+                    # TODO: Test this instruction
+                    word_length_of_instruction = 2
+
+                    # Fetching the two arguments' bits
+                    reg, mem_addr = fetch_arguments(
+                        word_length_of_instruction,
+                        (2, 16)
+                    )
+
+                    # Doing the actual instruction work
+                    mem[mem_addr] = registers[reg]
+                    update_mem_sections(mem_addr, registers[reg])
+
+                    time.sleep(INSTRUCTION_PERIOD)
+                    program_counter += word_length_of_instruction
+
                 case 3: # LOAD
                     ...
                 case 4: # STORE
@@ -355,6 +382,7 @@ def run_interpreter_loop(stop, file_lock):
         now = time.monotonic()
         if now >= next_vram_write:
             for i in range(5):
+                #print(mem_sections[0][48])
                 write_data(i, sections[i], file_lock)
             now = time.monotonic()
             missed = int((now - next_vram_write) // frame_period) + 1
