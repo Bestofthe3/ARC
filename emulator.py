@@ -134,15 +134,16 @@ def write_data(section: int, data: np.ndarray, file_lock) -> None:
                 f"got {data.size}"
             ))
     
-    section_bytes = np.asarray(data, dtype=">u2").tobytes()
+    
     with file_lock:
         if section != 4:
+            section_bytes = np.asarray(data, dtype=">u2").tobytes()
             path = Path("Data\\memory.bin")
             with path.open("r+b") as memory_file:
                 memory_file.seek(MEM_SECTION_STARTS[section] * 2)
                 memory_file.write(section_bytes)
         else:
-            # TODO: test if this works
+            section_bytes = np.asarray(data, dtype=">u8").tobytes()
             path = Path("Data\\disc.bin")
             with path.open("r+b") as memory_file:
                 memory_file.write(section_bytes)
@@ -238,8 +239,7 @@ def run_interpreter_loop(stop, file_lock):
         disc := get_data(4, file_lock)
     ]
 
-    # All of the disc and memory files
-    disc = get_data(4, file_lock)
+    # The entire memory file in one variable
     mem = np.concatenate((program_data, free_mem, video_mem, stack_mem))
 
     frame_period = 1 / DRAW_FREQUENCY
@@ -277,15 +277,22 @@ def run_interpreter_loop(stop, file_lock):
             pointer += size
         return res
 
-    def update_mem_sections(address, value):
-        if address < MEM_SECTION_STARTS[1]:
-            sections[0][address - MEM_SECTION_STARTS[0]] = value
-        elif address < MEM_SECTION_STARTS[2]:
-            sections[1][address - MEM_SECTION_STARTS[1]] = value
-        elif address < MEM_SECTION_STARTS[3]:
-            sections[2][address - MEM_SECTION_STARTS[2]] = value
+    def update_sections(address, value, *, disc=False):
+        """if `disc` is false, updates the specific section in
+        `sections` to the value `value` according to the MEMORY address
+        `address`. If `disc` is true, updates the disc section of `disc`
+        within `sections`."""
+        if not disc:
+            if address < MEM_SECTION_STARTS[1]:
+                sections[0][address - MEM_SECTION_STARTS[0]] = value
+            elif address < MEM_SECTION_STARTS[2]:
+                sections[1][address - MEM_SECTION_STARTS[1]] = value
+            elif address < MEM_SECTION_STARTS[3]:
+                sections[2][address - MEM_SECTION_STARTS[2]] = value
+            else:
+                sections[3][address - MEM_SECTION_STARTS[3]] = value
         else:
-            sections[3][address - MEM_SECTION_STARTS[3]] = value
+            sections[4][address] = value
 
     while not stop.is_set():
         now = time.monotonic()
@@ -313,7 +320,6 @@ def run_interpreter_loop(stop, file_lock):
                     program_counter += word_length_of_instruction
 
                 case 2: # WRITE
-                    # TODO: Test this instruction
                     word_length_of_instruction = 2
 
                     # Fetching the two arguments' bits
@@ -324,13 +330,38 @@ def run_interpreter_loop(stop, file_lock):
 
                     # Doing the actual instruction work
                     mem[mem_addr] = registers[reg]
-                    update_mem_sections(mem_addr, registers[reg])
+                    update_sections(mem_addr, registers[reg])
 
                     time.sleep(INSTRUCTION_PERIOD)
                     program_counter += word_length_of_instruction
 
                 case 3: # LOAD
-                    ...
+                    word_length_of_instruction = 3
+
+                    disc_addr, mem_addr = fetch_arguments(
+                        word_length_of_instruction,
+                        (16, 16)
+                    )
+                    
+                    # Matching all 64 bits from the disc block to each
+                    # of the addresses in memory
+                    disc_val_1 = (disc[disc_addr] >> 48) & 0xFFFF
+                    disc_val_2 = (disc[disc_addr] >> 32) & 0xFFFF
+                    disc_val_3 = (disc[disc_addr] >> 16) & 0xFFFF
+                    disc_val_4 = disc[disc_addr] & 0xFFFF
+
+                    mem[mem_addr] = disc_val_1
+                    update_sections(mem_addr, disc_val_1)
+                    mem[mem_addr+1] = disc_val_2
+                    update_sections(mem_addr + 1, disc_val_2)
+                    mem[mem_addr+2] = disc_val_3
+                    update_sections(mem_addr + 2, disc_val_3)
+                    mem[mem_addr+3] = disc_val_4
+                    update_sections(mem_addr + 3, disc_val_4)
+
+                    time.sleep(INSTRUCTION_PERIOD)
+                    program_counter += word_length_of_instruction
+
                 case 4: # STORE
                     ...
                 case 5: # ARITH
