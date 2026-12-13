@@ -363,7 +363,27 @@ def run_interpreter_loop(stop, file_lock):
                     program_counter += word_length_of_instruction
 
                 case 4: # STORE
-                    ...
+                    word_length_of_instruction = 3
+
+                    mem_addr, disc_addr = fetch_arguments(
+                        word_length_of_instruction,
+                        (16, 16)
+                    )
+                    
+                    # Combining all 64 bits from memory, starting at
+                    # address mem_addr, and placing them into disc at
+                    # block index disc_addr.
+                    words = mem[mem_addr : mem_addr + 4]
+                    block = 0
+                    for word in words:
+                        block <<= 16
+                        block |= int(word)
+                    disc[disc_addr] = block
+                    update_sections(disc_addr, block, disc=True)
+
+                    time.sleep(INSTRUCTION_PERIOD)
+                    program_counter += word_length_of_instruction
+
                 case 5: # ARITH
                     ...
                 case 6: # BARITH
