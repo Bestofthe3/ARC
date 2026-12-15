@@ -242,8 +242,8 @@ def run_interpreter_loop(stop, file_lock):
     # The entire memory file in one variable
     mem = np.concatenate((program_data, free_mem, video_mem, stack_mem))
 
-    frame_period = 1 / DRAW_FREQUENCY
-    next_vram_write = next_run + frame_period
+    FRAME_PERIOD = 1 / DRAW_FREQUENCY
+    next_vram_write = next_run + FRAME_PERIOD
 
     # The registers are stored as variables for faster operations
     registers = [
@@ -258,7 +258,7 @@ def run_interpreter_loop(stop, file_lock):
     def fetch_arguments(
             word_instr_len: int,
             arg_sizes: tuple[int]
-    ) -> tuple:
+    ) -> tuple[int]:
         instruction_words: list[np.uint16] = list(program_data[
             program_counter : program_counter + word_instr_len
         ])
@@ -414,9 +414,12 @@ def run_interpreter_loop(stop, file_lock):
                     ...
                 case 13: # TIME
                     ...
-                case 14: # READIO
+                case 14: # READINP
                     ...
                 case 15: # EXIT
+                    # Writing back the modified sections before closing
+                    for i in range(5):
+                        write_data(i, sections[i], file_lock)
                     stop.set()
                     break
 
@@ -429,15 +432,15 @@ def run_interpreter_loop(stop, file_lock):
             
             #print((time.perf_counter() - instruction_start_time) / INSTRUCTION_PERIOD)
 
-        # Writing the video_mem variable to memory.bin
+        # Writing the data variables to their files
         now = time.monotonic()
         if now >= next_vram_write:
+            # Writing the sections back
             for i in range(5):
-                #print(mem_sections[0][48])
                 write_data(i, sections[i], file_lock)
             now = time.monotonic()
-            missed = int((now - next_vram_write) // frame_period) + 1
-            next_vram_write += missed * frame_period
+            missed = int((now - next_vram_write) // FRAME_PERIOD) + 1
+            next_vram_write += missed * FRAME_PERIOD
 
         next_wake = min(next_run, next_vram_write)
         stop.wait(max(0, next_wake - time.monotonic()))
