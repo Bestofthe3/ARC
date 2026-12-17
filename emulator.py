@@ -26,6 +26,10 @@ MEM_SECTION_STARTS = [
     0xBE00, # Video memory
     0xFE00 # Memory dedicated to the Stack
 ]
+# Floating-point positive and negative infinity
+INFINITY = int("111111111111111", 2) # the last 15 digits
+POS_INF = int("0111111111111111", 2)
+NEG_INF = int("1111111111111111", 2)
 
 def bytes_to_word_ints(inp: bytes) -> np.ndarray:
     bin_digs = [f"{b:08b}" for b in inp]
@@ -294,13 +298,19 @@ def run_interpreter_loop(stop, file_lock):
         else:
             sections[4][address] = value
 
+    def split_float(inp: int) -> tuple[int]:
+        s = int(binary(inp)[0])
+        e = int(binary(inp)[1:6])
+        m = int(binary(inp)[6:])
+        return s, e, m
+
     while not stop.is_set():
         now = time.monotonic()
         if now >= next_run:
             #instruction_start_time = time.perf_counter()
 
             opcode = program_data[program_counter] >> 12
-
+            
             # Running the instructions
             match opcode:
                 
