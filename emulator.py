@@ -268,8 +268,6 @@ def run_interpreter_loop(stop, file_lock):
         reg3 := 0,
         reg4 := 0
     ]
-    program_counter = 0 # The memory is word-addressable
-    stack_pointer = 0
 
     def fetch_arguments(
             word_instr_len: int,
@@ -316,19 +314,25 @@ def run_interpreter_loop(stop, file_lock):
         m = int(binary(inp)[6:])
         return s, e, m
 
+    # ----- INITIALIZATION -----
+    mem[0xBDF0] = 0
+    update_sections(0xBDF0, 0)
+    mem[0xBDF1] = 0xFFFF
+    update_sections(0xBDF1, 0xFFFF)
+    stack_pointer = mem[0xBDF1]
+    program_counter = mem[0xBDF0]
+
+    # ----- MAIN PROGRAM LOOP -----
     while not stop.is_set():
         now = time.monotonic()
         if now >= next_run:
-            #instruction_start_time = time.perf_counter()
-
-            opcode = program_data[program_counter] >> 12
+            instruction = program_data[program_counter]
+            opcode = instruction >> 12
             
             # Running the instructions
             match opcode:
-                
                 case 0: # NOP
-                    time.sleep(INSTRUCTION_PERIOD)
-                    program_counter += 1
+                    pass
 
                 case 1: # READ
                     word_length_of_instruction = 2
@@ -445,6 +449,12 @@ def run_interpreter_loop(stop, file_lock):
                     stop.set()
                     break
 
+            # Post-instruction boilerplate
+            time.sleep(INSTRUCTION_PERIOD)
+            program_counter += 1
+            program_counter %= 8192
+            update_sections(0xBDF0, program_counter)
+
             # Aim for a steady instruction period; skip missed runs.
             next_run += INSTRUCTION_PERIOD
             now = time.monotonic()
@@ -471,6 +481,9 @@ if __name__ == "__main__":
     stop = mp.Event()
     file_lock = mp.Lock()
 
+    # TODO: Add a Process loop for each microcontroller on the computer
+    # so they can each run independently (like TIME being automatically updated)
+    
     interpreter_process = mp.Process(
         target=run_interpreter_loop,
         args=(
