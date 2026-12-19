@@ -270,19 +270,11 @@ def run_interpreter_loop(stop, file_lock):
     ]
 
     def fetch_arguments(
-            word_instr_len: int,
-            arg_sizes: tuple[int]
+            *arg_sizes: int
     ) -> tuple[int]:
-        instruction_words: list[np.uint16] = list(program_data[
-            program_counter : program_counter + word_instr_len
-        ])
+        instruction_word = program_data[program_counter]
         # Creates a bit string of the entire instruction
-        instruction_str = ""
-        for i in range(word_instr_len):
-            instruction_str += binary(
-                instruction_words[i],
-                length=16
-            )
+        instruction_str = binary(instruction_word, length=16)
         # Grabs the arguments' bits
         res = []
         pointer = 4 # every instruction starts with a 4-bit opcode
