@@ -244,16 +244,16 @@ def run_interpreter_loop(stop, file_lock):
         disc := get_data(4, file_lock)
     ]
 
-    cpu_flags = [
-        zero := 0,
-        sign := 0,
-        carry_borrow := 0,
-        overflow := 0,
-        greater_than := 0,
-        float_inf := 0,
-        parith := 0,
-        always := 1
-    ]
+    cpu_flags = {
+        "zero": 0,
+        "sign": 0,
+        "carry_borrow": 0,
+        "overflow": 0,
+        "greater_than": 0,
+        "float_inf": 0,
+        "parity": 0,
+        "always": 1
+    }
 
     # The entire memory file in one variable
     mem = np.concatenate((program_data, free_mem, video_mem, stack_mem))
