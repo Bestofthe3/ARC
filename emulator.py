@@ -159,8 +159,9 @@ def binary(inp: int, length: int | None = None) -> str:
     zeros placed to the left or will be truncated from left to right
     until its length is the same as `length`.'''
     
-    if not isinstance(length, int) or length < 0:
+    if (not isinstance(length, int) or length < 0) and length is not None:
         raise ValueError(f"length must be a positive integer: got {length}")
+    
     if length == 0:
         return ''
     elif length is not None:
