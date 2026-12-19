@@ -327,112 +327,60 @@ def run_interpreter_loop(stop, file_lock):
                     pass
 
                 case 1: # READ
-                    word_length_of_instruction = 2
                     # Grabs the two arguments' bits
-                    mem_addr, reg = fetch_arguments(2, (16, 2))
+                    reg_with_mem_addr, reg = fetch_arguments(2, 2)
 
                     # Doing the actual instruction work
-                    registers[reg] = mem[mem_addr]
-
-                    time.sleep(INSTRUCTION_PERIOD)
-                    program_counter += word_length_of_instruction
+                    mem_addr = registers[reg_with_mem_addr]
+                    registers[reg] = int(mem[mem_addr])
 
                 case 2: # WRITE
-                    word_length_of_instruction = 2
-
                     # Fetching the two arguments' bits
-                    reg, mem_addr = fetch_arguments(
-                        word_length_of_instruction,
-                        (2, 16)
-                    )
+                    reg, reg_with_mem_addr = fetch_arguments(2, 2)
 
                     # Doing the actual instruction work
-                    mem[mem_addr] = registers[reg]
-                    update_sections(mem_addr, registers[reg])
+                    mem_addr = registers[reg_with_mem_addr]
+                    mem[mem_addr] = np.uint16(registers[reg])
+                    update_sections(mem_addr, np.uint16(registers[reg]))
 
-                    time.sleep(INSTRUCTION_PERIOD)
-                    program_counter += word_length_of_instruction
-
-                case 3: # LOAD
-                    word_length_of_instruction = 3
-
-                    disc_addr, mem_addr = fetch_arguments(
-                        word_length_of_instruction,
-                        (16, 16)
+                case 3: # IARITH
+                    reg_in_1, reg_in_2, reg_out, op, alt = fetch_arguments(
+                        2, 2, 2, 2, 1
                     )
-                    
-                    # Matching all 64 bits from the disc block to each
-                    # of the addresses in memory
-                    disc_val_1 = (disc[disc_addr] >> 48) & 0xFFFF
-                    disc_val_2 = (disc[disc_addr] >> 32) & 0xFFFF
-                    disc_val_3 = (disc[disc_addr] >> 16) & 0xFFFF
-                    disc_val_4 = disc[disc_addr] & 0xFFFF
-
-                    mem[mem_addr] = disc_val_1
-                    update_sections(mem_addr, disc_val_1)
-                    mem[mem_addr+1] = disc_val_2
-                    update_sections(mem_addr + 1, disc_val_2)
-                    mem[mem_addr+2] = disc_val_3
-                    update_sections(mem_addr + 2, disc_val_3)
-                    mem[mem_addr+3] = disc_val_4
-                    update_sections(mem_addr + 3, disc_val_4)
-
-                    time.sleep(INSTRUCTION_PERIOD)
-                    program_counter += word_length_of_instruction
-
-                case 4: # STORE
-                    word_length_of_instruction = 3
-
-                    mem_addr, disc_addr = fetch_arguments(
-                        word_length_of_instruction,
-                        (16, 16)
-                    )
-                    
-                    # Combining all 64 bits from memory, starting at
-                    # address mem_addr, and placing them into disc at
-                    # block index disc_addr.
-                    words = mem[mem_addr : mem_addr + 4]
-                    block = 0
-                    for word in words:
-                        block <<= 16
-                        block |= int(word)
-                    disc[disc_addr] = block
-                    update_sections(disc_addr, block, disc=True)
-
-                    time.sleep(INSTRUCTION_PERIOD)
-                    program_counter += word_length_of_instruction
-
-                case 5: # ARITH
                     ...
-                case 6: # BARITH
+
+                case 4: # FARITH
+                    ...
+                case 5: # BARITH
+                    ...
+                case 6: # INTFLT
                     ...
                 case 7: # SHIFT
                     ...
                 case 8: # PUSHPOP
                     ...
                 case 9: # SET
-                    word_length_of_instruction = 2
-                    # Fetching the two argument inputs
-                    val, reg = fetch_arguments(
-                        word_length_of_instruction,
-                        (16, 2)
-                    )
+                    val, reg, left = fetch_arguments(8, 2, 1)
 
-                    # Doing the actual instruction work
-                    registers[reg] = val
-
-                    time.sleep(INSTRUCTION_PERIOD)
-                    program_counter += word_length_of_instruction
+                    # Sets the value to val, 8 bits at a time
+                    if left:
+                        # Clearing out the bits to be replaced
+                        registers[reg] &= 0x00FF
+                        # Placing the value in its position
+                        registers[reg] |= (val << 8)
+                    else:
+                        registers[reg] &= 0xFF00
+                        registers[reg] |= val
                 
                 case 10: # MOVE
                     ...
                 case 11: # JIF
                     ...
-                case 12: # JIFF
+                case 12: # CALLRET
                     ...
-                case 13: # TIME
+                case 13:
                     ...
-                case 14: # READINP
+                case 14:
                     ...
                 case 15: # EXIT
                     # Writing back the modified sections before closing
