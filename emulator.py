@@ -261,7 +261,9 @@ def run_interpreter_loop(stop, file_lock):
     FRAME_PERIOD = 1 / DRAW_FREQUENCY
     next_vram_write = next_run + FRAME_PERIOD
 
-    # The registers are stored as variables for faster operations
+    # The registers are stored as variables for faster operations.
+    # The values in these registers are always going to be unsigned
+    # python integers.
     registers = [
         reg1 := 0,
         reg2 := 0,
