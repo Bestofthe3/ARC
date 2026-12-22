@@ -408,7 +408,29 @@ def run_interpreter_loop(stop, file_lock):
                                 not (out & 1) # PARITY
                             ]]
                             
-                    # TODO: FINISH MUL AND DIV
+                        case (2, _ as alt): # Mul, returning MS bits if alt.
+                            # Converting unsigned to signed equivalent.
+                            # Same bit string, different value to Python.
+                            s1 = (registers[reg_in_1] ^ 0x8000) - 0x8000
+                            s2 = (registers[reg_in_2] ^ 0x8000) - 0x8000
+                            res = binary((s1 * s2) & 0xFFFFFFFF, 32)
+
+                            res_l, res_r = res[:16], res[16:]
+
+                            if alt:
+                                registers[reg_out] = int(res_l, 2)
+                            else:
+                                registers[reg_out] = int(res_r, 2)
+
+                            flags = [int(x) for x in [
+                                res == 0, # ZERO
+                                res_l[0], # SIGN
+                                0, # CARRYBORROW
+                                int(res_r[0] * 16 != res_l), # OVERFLOW
+                                0, # GREATERTHAN
+                                0, # FLOATINF
+                                not (int(res_r, 2) & 1) # PARITY
+                            ]]
 
                     # Updating the CPU flags
                     cpu_flags = dict(zip(cpu_flags, flags + [1]))
