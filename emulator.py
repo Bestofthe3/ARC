@@ -250,7 +250,7 @@ def run_interpreter_loop(stop, file_lock):
         "carry_borrow": 0,
         "overflow": 0,
         "greater_than": 0,
-        "float_inf": 0,
+        "div_by_zero": 0,
         "parity": 0,
         "always": 1
     }
@@ -350,7 +350,7 @@ def run_interpreter_loop(stop, file_lock):
                         2, 2, 2, 2, 1
                     )
                     match (op, alt):
-                        case (0, _ as alt): # Add, maybe with carry in.
+                        case (0, _ as alt): # Add
                             res = registers[reg_in_1] + registers[reg_in_2]
                             if alt:
                                 res += cpu_flags["carry_borrow"]
@@ -371,13 +371,13 @@ def run_interpreter_loop(stop, file_lock):
                                 ((bin_in_1[0] != bin_res[0]) # checks sign bits
                                  and (bin_in_2[0] != bin_res[0])), # OVERFLOW
                                 0, # GREATERTHAN
-                                0, # FLOATINF
+                                0, # DIVBYZERO
                                 not int(bin_res[15]) # PARITY
                                 # ALWAYS is not included because it will be added
                                 # automatically later.
                             ]]
 
-                        case (1, _ as alt): # Sub, maybe with borrow in.
+                        case (1, _ as alt): # Sub
                             res = registers[reg_in_1] - registers[reg_in_2]
                             if alt:
                                 res -= cpu_flags["carry_borrow"]
@@ -404,15 +404,18 @@ def run_interpreter_loop(stop, file_lock):
                                 overflow, # OVERFLOW
                                 # A > B when A - B > 0.
                                 (sign_res == overflow) and not out == 0, # GREATERTHAN
-                                0, # FLOATINF
+                                0, # DIVBYZERO
                                 not (out & 1) # PARITY
                             ]]
                             
-                        case (2, _ as alt): # Mul, returning MS bits if alt.
+                        case (2, _ as alt): # Mul
                             # Converting unsigned to signed equivalent.
                             # Same bit string, different value to Python.
                             s1 = (registers[reg_in_1] ^ 0x8000) - 0x8000
                             s2 = (registers[reg_in_2] ^ 0x8000) - 0x8000
+                            # Converting signed int back into a 
+                            # positive python integer with the proper
+                            # binary representation
                             res = binary((s1 * s2) & 0xFFFFFFFF, 32)
 
                             res_l, res_r = res[:16], res[16:]
@@ -428,9 +431,12 @@ def run_interpreter_loop(stop, file_lock):
                                 0, # CARRYBORROW
                                 int(res_r[0] * 16 != res_l), # OVERFLOW
                                 0, # GREATERTHAN
-                                0, # FLOATINF
+                                0, # DIVBYZERO
                                 not (int(res_r, 2) & 1) # PARITY
                             ]]
+
+                        case (3, _ as alt): # Div
+                            ...
 
                     # Updating the CPU flags
                     cpu_flags = dict(zip(cpu_flags, flags + [1]))
