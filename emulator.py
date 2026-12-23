@@ -437,6 +437,39 @@ def run_interpreter_loop(stop, file_lock):
 
                         case (3, _ as alt): # Div
                             ...
+                            numer = (registers[reg_in_1] ^ 0x8000) - 0x8000
+                            denom = (registers[reg_in_2] ^ 0x8000) - 0x8000
+                            # * dividend = (quotient * divisor) + remainder
+                            # AKA numer = (res_q * denom) + res_r
+                            try:
+                                res_q, res_r = (numer // denom), (numer % denom)
+                                div_by_zero = False
+                            except ZeroDivisionError:
+                                res_q = 0xFFFF # Arbitrary value
+                                res_r = numer
+                                div_by_zero = True
+
+                            # Converting from signed python int to
+                            # respective positive integer with the same
+                            # 16-bit two's complement binary representation
+                            res_q &= 0xFFFF
+                            res_r &= 0xFFFF
+
+                            if alt:
+                                registers[reg_out] = res_r
+                            else:
+                                registers[reg_out] = res_q
+                            
+                            # ! Not quite so sure these work perfectly.
+                            flags = [int(x) for x in [
+                                res_q == 0 and res_r == 0, # ZERO
+                                (res_q >> 15) & 1, # SIGN
+                                0, # CARRYBORROW
+                                numer == -0x8000 and denom == -1, # OVERFLOW
+                                0, # GREATERTHAN
+                                div_by_zero, # DIVBYZERO
+                                not (res_r & 1) # PARITY
+                            ]]
 
                     # Updating the CPU flags
                     cpu_flags = dict(zip(cpu_flags, flags + [1]))
