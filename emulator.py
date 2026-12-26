@@ -308,7 +308,7 @@ def run_interpreter_loop(stop, file_lock):
     stack_pointer = mem[0xBDF1]
     program_counter = mem[0xBDF0]
 
-    # ----- MAIN PROGRAM LOOP -----
+    # ---- MAIN PROGRAM LOOP ----
     while not stop.is_set():
         now = time.monotonic()
         if now >= next_run:
@@ -358,20 +358,22 @@ def run_interpreter_loop(stop, file_lock):
 
                             # Setting the flags
                             flags = [int(x) for x in [
-                                res == 0, # ZERO
+                                res & 0xFFFF == 0, # ZERO
                                 int(bin_res[0]), # SIGN
                                 res != res & 0xFFFF, # CARRYBORROW
                                 ((bin_in_1[0] != bin_res[0]) # checks sign bits
                                  and (bin_in_2[0] != bin_res[0])), # OVERFLOW
                                 0, # GREATERTHAN
                                 0, # DIVBYZERO
-                                not int(bin_res[15]) # PARITY
+                                bin(res).count("1") % 2 == 0 # PARITY
                                 # ALWAYS is not included because it will be added
                                 # automatically later.
                             ]]
 
                         case (1, _ as alt): # Sub
-                            res = registers[reg_in_1] - registers[reg_in_2]
+                            in1 = registers[reg_in_1]
+                            in2 = registers[reg_in_2]
+                            res = in1 - in2
                             if alt:
                                 res -= cpu_flags["carry_borrow"]
                             
@@ -380,9 +382,9 @@ def run_interpreter_loop(stop, file_lock):
 
                             registers[reg_out] = out
 
-                            # Sign stuff for flag-setting later
-                            sign_1 = reg_in_1 >> 15
-                            sign_2 = reg_in_2 >> 15
+                            # Sign stuff for flag-setting
+                            sign_1 = in1 >> 15
+                            sign_2 = in2 >> 15
                             sign_res = out >> 15
                             overflow = (
                                 (sign_1 != sign_2)
@@ -398,7 +400,7 @@ def run_interpreter_loop(stop, file_lock):
                                 # A > B when A - B > 0.
                                 (sign_res == overflow) and not out == 0, # GREATERTHAN
                                 0, # DIVBYZERO
-                                not (out & 1) # PARITY
+                                bin(out).count("1") % 2 == 0 # PARITY
                             ]]
                             
                         case (2, _ as alt): # Mul
@@ -419,13 +421,13 @@ def run_interpreter_loop(stop, file_lock):
                                 registers[reg_out] = int(res_r, 2)
 
                             flags = [int(x) for x in [
-                                res == 0, # ZERO
+                                int(res, 2) == 0, # ZERO
                                 res_l[0], # SIGN
                                 0, # CARRYBORROW
                                 int(res_r[0] * 16 != res_l), # OVERFLOW
                                 0, # GREATERTHAN
                                 0, # DIVBYZERO
-                                not (int(res_r, 2) & 1) # PARITY
+                                bin(res_l if alt else res_r).count("1") % 2 == 0 # PARITY
                             ]]
 
                         case (3, _ as alt): # Div
@@ -435,6 +437,7 @@ def run_interpreter_loop(stop, file_lock):
                             # * dividend = (quotient * divisor) + remainder
                             # AKA numer = (res_q * denom) + res_r
                             try:
+                                # Rounds down towards -infinity
                                 res_q, res_r = (numer // denom), (numer % denom)
                                 div_by_zero = False
                             except ZeroDivisionError:
@@ -461,7 +464,7 @@ def run_interpreter_loop(stop, file_lock):
                                 numer == -0x8000 and denom == -1, # OVERFLOW
                                 0, # GREATERTHAN
                                 div_by_zero, # DIVBYZERO
-                                not (res_r & 1) # PARITY
+                                bin(res_r if alt else res_q).count("1") % 2 == 0 # PARITY
                             ]]
 
                 case 4: # FARITH
