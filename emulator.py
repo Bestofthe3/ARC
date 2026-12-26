@@ -39,28 +39,19 @@ def bytes_to_word_ints(inp: bytes) -> np.ndarray:
         word_digs.append(int(bin_digs[i] + bin_digs[i+1], 2))
     return word_digs
 
-def words_to_bytes(inp: np.ndarray) -> bytes:
-    res = bytearray()
-    for i, word in enumerate(inp):
-        left_half = bin(word)[2:][:8]
-        res.append(int(left_half))
-        right_half = bin(word)[2:][8:]
-        res.append(int(right_half))
-    return bytes(res)
-
-def find_section(inp: int) -> int:
+def find_section_in_mem(inp: int) -> int:
     '''Given a word address `inp` in memory, returns what section
     of memory that word will be found in.'''
     if not isinstance(inp, int) or inp < 0 or inp > 0xFFFF:
-        raise ValueError(f"input to find_section() must be int between 0 and 0xFFFF: got {inp}")
+        raise ValueError(f"input to find_section_in_mem() must be an int between 0 and 0xFFFF: got {inp}")
     elif inp < 0x2000:
-        return 0
+        return 0 # Program Memory
     elif inp < 0xBE00:
-        return 1
-    elif inp > 0xFE00:
-        return 2
+        return 1 # Free Memory
+    elif inp < 0xFE00:
+        return 2 # Video Memory
     elif inp <= 0xFFFF:
-        return 3
+        return 3 # Stack Memory
 
 def get_data(section: int, file_lock) -> np.ndarray:
     '''Returns a section of data from one of the data files as an
@@ -514,7 +505,7 @@ def run_interpreter_loop(stop, file_lock):
                     break
 
             # Post-instruction boilerplate
-            time.sleep(INSTRUCTION_PERIOD)
+            #time.sleep(INSTRUCTION_PERIOD) Claude says to remove this line (?)
             # Updating the CPU flags
             if flags is not None:
                 cpu_flags = dict(zip(cpu_flags, flags + [1]))
