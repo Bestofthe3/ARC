@@ -1,5 +1,6 @@
 import multiprocessing as mp
 import numpy as np
+import math as m
 import time
 import pygame
 import mmap
@@ -27,7 +28,7 @@ MEM_SECTION_STARTS = [
     0xFE00 # Memory dedicated to the Stack
 ]
 # Floating-point positive and negative infinity
-INFINITY = int("111111111111111", 2) # the last 15 digits
+INF_DIGS = int("111111111111111", 2) # the last 15 digits
 POS_INF = int("0111111111111111", 2)
 NEG_INF = int("1111111111111111", 2)
 
@@ -302,10 +303,10 @@ def run_interpreter_loop(stop, file_lock):
         else:
             sections[4][address] = value
 
-    def split_float(inp: int) -> tuple[int]:
-        s = int(binary(inp)[0])
-        e = int(binary(inp)[1:6])
-        m = int(binary(inp)[6:])
+    def split_float(inp: int) -> tuple[int, int, int]:
+        s = inp >> 15
+        e = (inp >> 10) & 0b11111
+        m = inp & 0b1111111111
         return s, e, m
 
     # ----- INITIALIZATION -----
@@ -322,7 +323,8 @@ def run_interpreter_loop(stop, file_lock):
         if now >= next_run:
             instruction = program_data[program_counter]
             opcode = instruction >> 12
-            
+            flags = None
+
             # Running the instructions
             match opcode:
                 case 0: # NOP
@@ -471,9 +473,6 @@ def run_interpreter_loop(stop, file_lock):
                                 not (res_r & 1) # PARITY
                             ]]
 
-                    # Updating the CPU flags
-                    cpu_flags = dict(zip(cpu_flags, flags + [1]))
-
                 case 4: # FARITH
                     ...
                 case 5: # BARITH
@@ -516,6 +515,10 @@ def run_interpreter_loop(stop, file_lock):
 
             # Post-instruction boilerplate
             time.sleep(INSTRUCTION_PERIOD)
+            # Updating the CPU flags
+            if flags is not None:
+                cpu_flags = dict(zip(cpu_flags, flags + [1]))
+            # Updating the program counter
             program_counter += 1
             program_counter %= 8192
             update_sections(0xBDF0, program_counter)
