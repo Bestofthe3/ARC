@@ -468,7 +468,191 @@ def run_interpreter_loop(stop, file_lock):
                             ]]
 
                 case 4: # FARITH
-                    ...
+                    reg_in_1, reg_in_2, reg_out, op = fetch_arguments(
+                        2, 2, 2, 2
+                    )
+
+                    in1 = registers[reg_in_1]
+                    in2 = registers[reg_in_2]
+
+                    in1_s = binary(in1)
+                    in2_s = binary(in2)
+                    
+                    s1, e1, m1 = split_float(in1)
+                    s2, e2, m2 = split_float(in2)
+
+                    # Adding the implied 1 to the end of the mantissa
+                    m1 |= 1 << 10
+                    m2 |= 1 << 10
+                    
+                    def is_inf(n: int) -> bool:
+                        return (n & 0x7FFF) == 0x7FFF
+
+                    match op:
+                        # * Infinity special case
+                        # TODO: This isn't yet fully tested
+                        case 0: # Add
+                            if is_inf(in1) or is_inf(in2):
+                                if is_inf(in1) and not is_inf(in2):
+                                    res = (
+                                        (s1 << 15) + INF_DIGS
+                                    )
+                                elif is_inf(in2) and not is_inf(in1):
+                                    res = (
+                                        (s2 << 15) + INF_DIGS
+                                    )
+                                elif is_inf(in1) and is_inf(in2):
+                                    if s1 != s2:
+                                        res = 0
+                                    elif s1 == 0:
+                                        res = POS_INF
+                                    elif s1 == 1:
+                                        res = NEG_INF
+                                
+                                registers[reg_out] = res
+                                flags = [int(x) for x in [
+                                    res == 0, # ZERO
+                                    res >> 15 & 1, # SIGN
+                                    0, # CARRYBORROW
+                                    0, # OVERFLOW
+                                    0, # GREATERTHAN
+                                    0, # DIVBYZERO
+                                    bin(res).count("1") % 2 == 0 # PARITY
+                                ]]
+
+                            else:
+                                # Aligning the exponents
+                                exp_diff = e1 - e2
+                                match np.sign(exp_diff):
+                                    # * This part causes the most precision loss
+                                    # * and could be changed later.
+                                    case -1: # e1 < e2
+                                        e1 += abs(exp_diff)
+                                        m1 >>= abs(exp_diff)
+                                    case 1: # e1 > e2
+                                        e2 += abs(exp_diff)
+                                        m2 >>= abs(exp_diff)
+
+                                # Adding or subbing based on signs
+                                if s1 == s2:
+                                    res_s = s1
+                                    res_e = e1
+                                    res_m = m1 + m2
+
+                                    # Overflow
+                                    if e1 == 0b11111 and res_m.bit_length() > 11:
+                                        res_m = 0b11111111111
+                                        res = (
+                                            (res_s << 15)
+                                            | (res_e << 10)
+                                            # Removing that lead 1
+                                            | res_m & 0x3ff
+                                        )
+                                        registers[reg_out] = res
+                                        flags = [int(x) for x in [
+                                            0, # ZERO
+                                            res_s, # SIGN
+                                            0, # CARRYBORROW
+                                            1, # OVERFLOW
+                                            0, # GREATERTHAN
+                                            0, # DIVBYZERO
+                                            bin(res).count("1") % 2 == 0 # PARITY
+                                        ]]
+                                    else:
+                                        # Re-aligning if the mantissa of the
+                                        # result was too large
+                                        if res_m.bit_length() > 11:
+                                            res_e += 1
+                                            res_m >>= 1
+                                        res = (
+                                            (res_s << 15)
+                                            | (res_e << 10)
+                                            | res_m & 0x3ff
+                                        )
+                                        registers[reg_out] = res
+                                        flags = [int(x) for x in [
+                                            res == 0, # ZERO
+                                            res >> 15 & 1, # SIGN
+                                            0, # CARRYBORROW
+                                            0, # OVERFLOW
+                                            0, # GREATERTHAN
+                                            0, # DIVBYZERO
+                                            bin(res).count("1") % 2 == 0 # PARITY
+                                        ]]
+                                else:
+                                    if m1 > m2:
+                                        res_s = s1
+                                        res_m = m1 - m2
+                                        res_e = e1
+                                        # With the implied 1, every
+                                        # mantissa is a total of 11 bits
+                                        # long
+                                        m_diff = 11 - res_m.bit_length()
+                                        if m_diff > 0:
+                                            res_e -= m_diff
+                                            res_m <<= m_diff
+                                        
+                                        res = (
+                                            (res_s << 15)
+                                            | (res_e << 10)
+                                            # Removing that lead 1
+                                            | res_m & 0x3ff
+                                        )
+                                        registers[reg_out] = res
+                                        flags = [int(x) for x in [
+                                            res == 0, # ZERO
+                                            res >> 15 & 1, # SIGN
+                                            0, # CARRYBORROW
+                                            0, # OVERFLOW
+                                            0, # GREATERTHAN
+                                            0, # DIVBYZERO
+                                            bin(res).count("1") % 2 == 0 # PARITY
+                                        ]]
+
+                                    elif m1 == m2:
+                                        registers[reg_out] = 0
+                                        flags = [int(x) for x in [
+                                            1, # ZERO
+                                            0, # SIGN
+                                            0, # CARRYBORROW
+                                            0, # OVERFLOW
+                                            0, # GREATERTHAN
+                                            0, # DIVBYZERO
+                                            1 # PARITY
+                                        ]]
+
+                                    elif m1 < m2:
+                                        res_s = s2
+                                        res_m = m2 - m1
+                                        res_e = e2
+                                        m_diff = 11 - res_m.bit_length()
+                                        if m_diff > 0:
+                                            res_e -= m_diff
+                                            res_m <<= m_diff
+                                        
+                                        res = (
+                                            res_s << 15
+                                            + res_e << 10
+                                            + res_m
+                                        )
+                                        registers[reg_out] = res
+                                        flags = [int(x) for x in [
+                                            res == 0, # ZERO
+                                            res >> 15 & 1, # SIGN
+                                            0, # CARRYBORROW
+                                            0, # OVERFLOW
+                                            0, # GREATERTHAN
+                                            0, # DIVBYZERO
+                                            bin(res).count("1") % 2 == 0 # PARITY
+                                        ]]
+                                
+                        case 1: # Sub
+                            ...
+                        case 2: # Mul
+                            ...
+                        case 3: # Div
+                            ...
+
                 case 5: # BARITH
                     ...
                 case 6: # INTFLT
