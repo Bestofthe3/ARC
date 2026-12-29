@@ -495,16 +495,16 @@ def run_interpreter_loop(stop, file_lock):
                             m2: int
                     ):
                         # * Infinity special case
-                        if is_inf(in1) or is_inf(in2):
-                            if is_inf(in1) and not is_inf(in2):
+                        if is_float_inf(in1) or is_float_inf(in2):
+                            if is_float_inf(in1) and not is_float_inf(in2):
                                 res = (
                                     (s1 << 15) + INF_DIGS
                                 )
-                            elif is_inf(in2) and not is_inf(in1):
+                            elif is_float_inf(in2) and not is_float_inf(in1):
                                 res = (
                                     (s2 << 15) + INF_DIGS
                                 )
-                            elif is_inf(in1) and is_inf(in2):
+                            elif is_float_inf(in1) and is_float_inf(in2):
                                 if s1 != s2:
                                     res = 0
                                 elif s1 == 0:
@@ -649,12 +649,12 @@ def run_interpreter_loop(stop, file_lock):
                                         bin(res).count("1") % 2 == 0 # PARITY
                                     ]]
 
-                    def is_inf(n: int) -> bool:
+                    def is_float_inf(n: int) -> bool:
                         # Masks away the sign bit and then compares
                         # the result with that mask
                         return (n & 0x7FFF) == 0x7FFF
                     
-                    def is_zero(n: int) -> bool:
+                    def is_float_zero(n: int) -> bool:
                         # Masks away the sign bit
                         return (n & 0x7FFF) == 0
 
