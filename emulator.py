@@ -485,6 +485,7 @@ def run_interpreter_loop(stop, file_lock):
                     m1 |= 1 << 10
                     m2 |= 1 << 10
                     
+                    # TODO: This isn't yet fully tested
                     def add_floats(
                             s1: int,
                             e1: int,
@@ -493,6 +494,7 @@ def run_interpreter_loop(stop, file_lock):
                             e2: int,
                             m2: int
                     ):
+                        # * Infinity special case
                         if is_inf(in1) or is_inf(in2):
                             if is_inf(in1) and not is_inf(in2):
                                 res = (
@@ -657,8 +659,6 @@ def run_interpreter_loop(stop, file_lock):
                         return (n & 0x7FFF) == 0
 
                     match op:
-                        # * Infinity special case
-                        # TODO: This isn't yet fully tested
                         case 0: # Add
                             add_floats(s1, e1, m1, s2, e2, m2)
 
