@@ -28,7 +28,8 @@ MEM_SECTION_STARTS = [
     0xFE00 # Memory dedicated to the Stack
 ]
 # Floating-point positive and negative infinity
-INF_DIGS = int("111111111111111", 2) # the last 15 digits
+INF_DIGS = int("111111111111111", 2)
+"""The last 15 digits of the ARC's floating-point infinity."""
 POS_INF = int("0111111111111111", 2)
 NEG_INF = int("1111111111111111", 2)
 
@@ -301,9 +302,9 @@ def run_interpreter_loop(stop, file_lock):
         return s, e, m
 
     # ----- INITIALIZATION -----
-    mem[0xBDF0] = 0
+    mem[0xBDF0] = 0 # Program Counter
     update_sections(0xBDF0, 0)
-    mem[0xBDF1] = 0xFFFF
+    mem[0xBDF1] = 0xFFFF # Stack Pointer
     update_sections(0xBDF1, 0xFFFF)
     stack_pointer = mem[0xBDF1]
     program_counter = mem[0xBDF0]
@@ -475,25 +476,21 @@ def run_interpreter_loop(stop, file_lock):
                     in1 = registers[reg_in_1]
                     in2 = registers[reg_in_2]
 
-                    in1_s = binary(in1)
-                    in2_s = binary(in2)
+                    in1_b = binary(in1)
+                    in2_b = binary(in2)
                     
                     s1, e1, m1 = split_float(in1)
                     s2, e2, m2 = split_float(in2)
+
+                    # * Remember all of the parts (s1, e1, m1, etc.)
+                    # * are unsigned integers to Python.
 
                     # Adding the implied 1 to the end of the mantissa
                     m1 |= 1 << 10
                     m2 |= 1 << 10
                     
-                    # TODO: This isn't yet fully tested
-                    def add_floats(
-                            s1: int,
-                            e1: int,
-                            m1: int,
-                            s2: int,
-                            e2: int,
-                            m2: int
-                    ):
+                    # TODO: This still needs to be fully tested
+                    def add_floats():
                         # * Infinity special case
                         if is_float_inf(in1) or is_float_inf(in2):
                             if is_float_inf(in1) and not is_float_inf(in2):
@@ -660,13 +657,13 @@ def run_interpreter_loop(stop, file_lock):
 
                     match op:
                         case 0: # Add
-                            add_floats(s1, e1, m1, s2, e2, m2)
+                            add_floats()
 
                         case 1: # Sub
                             # Flipping the sign of the right float
-                            # and adding them
+                            # and adding the two terms
                             s2 = int(not s2)
-                            add_floats(s1, e1, m1, s2, e2, m2)
+                            add_floats()
 
                         case 2: # Mul
                             ...
