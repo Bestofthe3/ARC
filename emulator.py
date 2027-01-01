@@ -432,14 +432,13 @@ def run_interpreter_loop(stop, file_lock):
                             ]]
 
                         case (3, _ as alt): # Div
-                            ...
                             numer = (registers[reg_in_1] ^ 0x8000) - 0x8000
                             denom = (registers[reg_in_2] ^ 0x8000) - 0x8000
                             # * dividend = (quotient * divisor) + remainder
                             # AKA numer = (res_q * denom) + res_r
                             try:
                                 # Rounds down towards -infinity
-                                res_q, res_r = (numer // denom), (numer % denom)
+                                res_q, res_r = divmod(numer, denom)
                                 div_by_zero = False
                             except ZeroDivisionError:
                                 res_q = 0xFFFF # Arbitrary value
@@ -491,6 +490,8 @@ def run_interpreter_loop(stop, file_lock):
                     
                     # TODO: This still needs to be fully tested
                     def add_floats():
+                        nonlocal flags
+
                         # * Infinity special case
                         if is_float_inf(in1) or is_float_inf(in2):
                             if is_float_inf(in1) and not is_float_inf(in2):
@@ -647,7 +648,9 @@ def run_interpreter_loop(stop, file_lock):
                                     ]]
 
                     def mul_floats():
+                        nonlocal flags
                         res_s  = s1 ^ s2
+
                         if any([is_float_zero(x) for x in (in1, in2)]):
                             registers[reg_out] = res_s << 15
                             flags = [int(x) for x in [
@@ -671,7 +674,11 @@ def run_interpreter_loop(stop, file_lock):
                                 res_s # PARITY
                             ]]
                         else:
-                            # The decimal point has 20 bits after it
+                            # The decimal point has 20 bits after it,
+                            # but res_m is the whole "1.M" or "11.M" or "10.M"
+                            # thing. res_m should be 21 bits long, including
+                            # the leading 1, but if it's 22 bits long,
+                            # we will readjust later.
                             res_m = m1 * m2 
                             # Aligning the exponents so that they
                             # can be positive or negative, from
@@ -693,7 +700,8 @@ def run_interpreter_loop(stop, file_lock):
                             if bits_rounded_away >> 9:
                                 res_m += 1
                             
-                            # Re-adjusting again, just in case
+                            # Re-adjusting again, just in case. Remember
+                            # that res_m should be exactly 21 bits long.
                             if res_m >> 10 >= 0b10:
                                 res_m >>= 1
                                 res_e += 1
@@ -724,11 +732,12 @@ def run_interpreter_loop(stop, file_lock):
                                     res_s # PARITY
                                 ]]
                             else:
-                                registers[reg_out] = (
+                                res = (
                                     (res_s << 15)
                                     | (res_e << 10)
                                     | (res_m & 0x3FF)
                                 )
+                                registers[reg_out] = res
                                 flags = [int(x) for x in [
                                     0, # ZERO
                                     res_s, # SIGN
@@ -753,8 +762,7 @@ def run_interpreter_loop(stop, file_lock):
                             add_floats()
 
                         case 1: # Sub
-                            # Flipping the sign of the right float
-                            # and adding the two terms
+                            # Flipping the sign of the right term, then adding
                             s2 = int(not s2)
                             add_floats()
 
@@ -790,11 +798,11 @@ def run_interpreter_loop(stop, file_lock):
                     ...
                 case 11: # JIF
                     ...
-                case 12: # CALLRET
+                case 12: # JREL
                     ...
                 case 13:
                     ...
-                case 14:
+                case 14: # CALLRET
                     ...
                 case 15: # EXIT
                     # Writing back the modified sections before closing
@@ -840,7 +848,8 @@ if __name__ == "__main__":
     file_lock = mp.Lock()
 
     # TODO: Add a Process loop for each microcontroller on the computer
-    # so they can each run independently (like TIME being automatically updated)
+    # so they can each run independently (like TIME being automatically updated
+    # and blitting being done)
     
     interpreter_process = mp.Process(
         target=run_interpreter_loop,
