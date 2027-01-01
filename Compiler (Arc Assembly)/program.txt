@@ -1,0 +1,4 @@
+SET x44 0 1 ~ floating-point 4
+SET x42 1 1 ~ floating-poing 3
+FARITH 0 1 2 2 ~ 4 * 3 (12, or 1100)
+FARITH 0 1 3 3 ~ 4 / 3 (0 01111 0101010101)
