@@ -748,6 +748,121 @@ def run_interpreter_loop(stop, file_lock):
                                     bin(res).count("1") % 2 == 0 # PARITY
                                 ]]
 
+                    def div_floats():
+                        nonlocal flags
+                        res_s = s1 ^ s2
+
+                        # Accounting for special division cases
+                        if is_float_zero(in1) and not is_float_zero(in2):
+                            # 0 / n
+                            registers[reg_out] = res_s << 15
+                            flags = [int(x) for x in [
+                                1, # ZERO
+                                res_s, # SIGN
+                                0, # CARRYBORROW
+                                0, # OVERFLOW
+                                0, # GREATERTHAN
+                                0, # DIVBYZERO
+                                not res_s # PARITY
+                            ]]
+                        elif is_float_zero(in2):
+                            # n / 0
+                            registers[reg_out] = (res_s << 15) + INF_DIGS
+                            flags = [int(x) for x in [
+                                0, # ZERO
+                                res_s, # SIGN
+                                0, # CARRYBORROW
+                                0, # OVERFLOW
+                                0, # GREATERTHAN
+                                1, # DIVBYZERO
+                                res_s # PARITY
+                            ]]
+                        elif is_float_inf(in1):
+                            # infinity / n
+                            registers[reg_out] = (res_s << 15) + INF_DIGS
+                            flags = [int(x) for x in [
+                                0, # ZERO
+                                res_s, # SIGN
+                                0, # CARRYBORROW
+                                0, # OVERFLOW
+                                0, # GREATERTHAN
+                                0, # DIVBYZERO
+                                res_s # PARITY
+                            ]]
+                        elif is_float_inf(in2):
+                            # n / infinity
+                            registers[reg_out] = res_s << 15
+                            flags = [int(x) for x in [
+                                1, # ZERO
+                                res_s, # SIGN
+                                0, # CARRYBORROW
+                                0, # OVERFLOW
+                                0, # GREATERTHAN
+                                0, # DIVBYZERO
+                                not res_s # PARITY
+                            ]]
+                        else:
+                            # Adjusting the quotient to be in [1, 2)
+                            # and updating the exponent accordingly.
+                            res_e = e1 - e2 + 15
+                            if m1 < m2:
+                                res_e -= 1
+                                numerator = m1 << 11
+                            else:
+                                numerator = m1 << 10
+
+                            res_m, remainder = divmod(numerator, m2)
+                            if remainder * 2 >= m2:
+                                res_m += 1
+
+                            # Rounding can carry into the next exponent.
+                            if res_m >= 1 << 11:
+                                res_m >>= 1
+                                res_e += 1
+
+                            if res_e < 0:
+                                # Result was too small, so return 0.
+                                result = res_s << 15
+                                registers[reg_out] = result
+                                flags = [int(x) for x in [
+                                    1, # ZERO
+                                    res_s, # SIGN
+                                    0, # CARRYBORROW
+                                    0, # OVERFLOW
+                                    0, # GREATERTHAN
+                                    0, # DIVBYZERO
+                                    not res_s # PARITY
+                                ]]
+                            elif res_e > 31:
+                                # Result was too large, so return infinity.
+                                result = (res_s << 15) + INF_DIGS
+                                registers[reg_out] = result
+                                flags = [int(x) for x in [
+                                    0, # ZERO
+                                    res_s, # SIGN
+                                    0, # CARRYBORROW
+                                    1, # OVERFLOW
+                                    0, # GREATERTHAN
+                                    0, # DIVBYZERO
+                                    res_s # PARITY
+                                ]]
+                            else:
+                                res = (
+                                    (res_s << 15)
+                                    | (res_e << 10)
+                                    | (res_m & 0x3FF)
+                                )
+                                registers[reg_out] = res
+                                flags = [int(x) for x in [
+                                    0, # ZERO
+                                    res_s, # SIGN
+                                    0, # CARRYBORROW
+                                    0, # OVERFLOW
+                                    0, # GREATERTHAN
+                                    0, # DIVBYZERO
+                                    bin(result).count("1") % 2 == 0 # PARITY
+                                ]]
+
                     def is_float_inf(n: int) -> bool:
                         # Masks away the sign bit and then compares
                         # the result with that mask
@@ -767,11 +882,10 @@ def run_interpreter_loop(stop, file_lock):
                             add_floats()
 
                         case 2: # Mul
-                            # TODO: Test this
                             mul_floats()
                                     
                         case 3: # Div
-                            ...
+                            div_floats()
 
                 case 5: # BARITH
                     ...
